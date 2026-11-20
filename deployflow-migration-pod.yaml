@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: deployflow-data-migration
+spec:
+  containers:
+    - name: migration
+      image: busybox:1.36
+      command: ["/bin/sh", "-c", "sleep 3600"]
+      volumeMounts:
+        - name: deployflow-data
+          mountPath: /data
+  volumes:
+    - name: deployflow-data
+      persistentVolumeClaim:
+        claimName: deployflow-data-pvc
+        

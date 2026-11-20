@@ -1,0 +1,12 @@
+spec:
+  template:
+    spec:
+      volumes:
+        - name: deployflow-data
+          persistentVolumeClaim:
+            claimName: deployflow-data-pvc
+      containers:
+        - name: deployflow
+          volumeMounts:
+            - name: deployflow-data
+              mountPath: /app/data

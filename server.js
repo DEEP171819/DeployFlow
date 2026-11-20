@@ -13,7 +13,7 @@ const USERS_FILE = path.join(__dirname, "users.json");
 
 app.use(morgan("combined"));
 app.use(express.json());
-app.use(express.static("public"));
+app.use(express.static(path.join(__dirname, "public")));
 
 const JENKINS_URL = "http://host.docker.internal:8080";
 const JENKINS_USER = process.env.JENKINS_USER;
@@ -26,6 +26,12 @@ const JWT_SECRET =
 /* =========================
    FILE HELPERS
 ========================= */
+
+app.get("/", (req, res) => {
+    res.sendFile(
+        path.join(__dirname, "public", "index.html")
+    );
+});
 
 function loadApplications() {
     if (!fs.existsSync(APPLICATIONS_FILE)) {

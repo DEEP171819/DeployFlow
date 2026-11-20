@@ -1,0 +1,12 @@
+spec:
+  template:
+    spec:
+      containers:
+        - name: deployflow
+          envFrom:
+            - configMapRef:
+                name: deployflow-config
+            - secretRef:
+                name: deployflow-secret
+            - secretRef:
+                name: deployflow-jenkins
