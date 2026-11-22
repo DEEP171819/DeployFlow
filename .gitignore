@@ -2,6 +2,7 @@ node_modules/
 .env
 *.log
 k8s/deployment-rendered.yaml
+relatedinfo.txt
 
 # Generated Kubernetes manifests
 k8s/*-rendered.yaml
@@ -10,3 +11,4 @@ k8s/*-rendered.yaml
 data/applications.json
 data/applications-backup.json
 users.json
+
