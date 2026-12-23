@@ -1,207 +1,93 @@
-# DeployFlow – Automated CI/CD & Deployment Platform
+# DeployFlow
 
-DeployFlow is an automated Continuous Integration and Continuous Deployment (CI/CD) platform designed to simplify application building, containerization, and deployment. It integrates GitHub, Jenkins, Docker, and Kubernetes to automate the software delivery process and reduce manual deployment effort.
+DeployFlow is a Node.js dashboard and Jenkins pipeline for deploying applications from Git to Kubernetes. Choose a repository, branch and optional service directory, then follow the build through container publishing and Kubernetes rollout verification.
 
-## 🚀 Project Overview
+The dashboard and the deployment pipeline run separately. You can start the dashboard locally without a cluster. A full deployment requires Jenkins, Docker Hub and a configured Kubernetes cluster.
 
-DeployFlow provides an automated deployment workflow that takes application code from a GitHub repository, builds and packages it into Docker images, and prepares it for deployment using Kubernetes.
-
-The platform also includes a web-based dashboard to monitor build status, deployment information, and application health.
-
-## ✨ Key Features
-
-- **Automated CI/CD Pipeline:** Uses Jenkins to automate application checkout, dependency installation, Docker image building, and deployment preparation.
-- **GitHub Integration:** Connects source code repositories with Jenkins for automated pipeline execution.
-- **Docker Containerization:** Packages applications into portable and consistent Docker images.
-- **Docker Hub Integration:** Supports publishing container images to Docker Hub.
-- **Kubernetes Deployment:** Uses Kubernetes manifests to manage deployments, replicas, services, and application health checks.
-- **Deployment Dashboard:** Displays application status, build information, deployment state, and version details.
-- **Deployment Automation APIs:** Provides backend functionality for managing deployment-related operations.
-
-## 🛠️ Technology Stack
-
-| Category | Technologies |
-|---|---|
-| Backend | Node.js, Express.js |
-| Frontend | HTML, CSS, JavaScript |
-| CI/CD | Jenkins |
-| Containerization | Docker |
-| Orchestration | Kubernetes |
-| Container Registry | Docker Hub |
-| Version Control | Git, GitHub |
-| Development Environment | Visual Studio Code |
-
-## 🏗️ System Architecture
+## Architecture
 
 ```mermaid
 flowchart TD
-    A[Developer] --> B[GitHub Repository]
-    B --> C[Jenkins Pipeline]
-    C --> D[Checkout Source Code]
-    D --> E[Install Dependencies]
-    E --> F[Build Docker Image]
-    F --> G[Push Image to Docker Hub]
-    G --> H[Kubernetes Deployment]
-    H --> I[Application Running]
-    I --> J[DeployFlow Dashboard]
+  UI[Web dashboard] --> API[Express API]
+  API -->|Trigger parameterized build| J[Jenkins]
+  J --> A[Check out Git branch and validate service path]
+  A --> B[Analyze project and install dependencies]
+  B --> C[Run applicable builds and tests]
+  C --> D[Prepare Dockerfiles and build images]
+  D --> R[Push images to Docker Hub]
+  R --> K[Generate and apply Kubernetes manifests]
+  K --> V[Inspect resources and verify rollout]
+  V --> S[Deployment summary]
+  API -->|Request build history and logs| J
 ```
 
-## ⚙️ CI/CD Pipeline Workflow
+## How a deployment works
 
-The automated pipeline follows these stages:
+The `Jenkinsfile` defines 13 stages. The table groups them by purpose.
 
-1. **Source Code Checkout:** Jenkins retrieves the latest application code from GitHub.
-2. **Dependency Installation:** Installs the required project dependencies.
-3. **Docker Image Build:** Builds a Docker image using the application's Dockerfile.
-4. **Docker Image Push:** Publishes the generated image to Docker Hub.
-5. **Kubernetes Preparation:** Prepares Kubernetes deployment and service manifests.
-6. **Deployment Management:** Uses Kubernetes resources to manage application deployment, replicas, and health checks.
+| Stages | What happens |
+| --- | --- |
+| 1–2 · Checkout and path validation | Check out the selected branch. Use the repository root or validate a service directory, rejecting absolute paths and parent-directory traversal. |
+| 3–5 · Analysis, dependencies and tests | Run `services/project-analyzer.js`, install dependencies and run applicable build and test commands. Missing or placeholder npm tests may be skipped. |
+| 6–8 · Container publishing | Prepare Dockerfiles, build images and push them to Docker Hub using Jenkins credentials. |
+| 9–10 · Kubernetes deployment | Prepare manifests and apply the generated resources with `kubectl`. |
+| 11–13 · Verification and summary | Inspect pods and services, wait up to 120 seconds for deployment rollout, inspect resources and summarize the deployment. |
 
-## 📂 Project Structure
+A successful rollout indicates that Kubernetes completed the update. It does not establish that every application feature works. Test the deployed application's own endpoints separately.
 
-```text
-DeployFlow/
-│
-├── app/                    # Application source code
-├── data/                   # Application data
-├── Dockerfile              # Docker image configuration
-├── Jenkinsfile             # Jenkins CI/CD pipeline
-├── docker-compose.yml      # Docker Compose configuration (if used)
-├── *.yaml                  # Kubernetes manifests and configurations
-├── package.json            # Node.js dependencies and scripts
-├── package-lock.json       # Dependency lock file
-├── .gitignore              # Git ignored files
-└── README.md               # Project documentation
-```
+## Run the dashboard locally
 
-*Note: The structure above is representative. Keep only the folders and files that actually exist in your repository.*
+Use Git, Node.js and npm. The repository Dockerfile uses Node.js 22. The commands below use PowerShell.
 
-## 💻 Getting Started
-
-### Prerequisites
-
-Install the following tools before running the project:
-
-- Node.js and npm
-- Git
-- Docker Desktop
-- Jenkins
-- Kubernetes (Docker Desktop Kubernetes or another Kubernetes cluster)
-- Docker Hub account
-
-### 1. Clone the Repository
-
-```bash
+```powershell
 git clone https://github.com/DEEP171819/DeployFlow.git
 cd DeployFlow
-```
-
-### 2. Install Dependencies
-
-```bash
 npm install
-```
-
-### 3. Start the Application
-
-Use the start command configured in your `package.json`. For example:
-
-```bash
+$env:JWT_SECRET = node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 npm start
 ```
 
-For development, if a development script is configured:
+Open [the dashboard](http://localhost:3000) and check [the health endpoint](http://localhost:3000/api/health). The example generates a temporary signing secret for the current shell. For persistent environments, provide a stable secret through a secret manager.
 
-```bash
-npm run dev
+For a containerized dashboard, run the following instead of `npm start` from the same shell:
+
+```powershell
+docker build -t deployflow-dashboard .
+docker run --rm -p 127.0.0.1:3000:3000 -e JWT_SECRET deployflow-dashboard
 ```
 
-### 4. Access the Dashboard
+These commands start the dashboard only. They do not provision Jenkins or Kubernetes.
 
-Open the local URL configured by the application, commonly:
+## Connect Jenkins and Kubernetes
 
-```text
-http://localhost:3000
-```
+1. Configure a Jenkins pipeline job named `DeployFlow-CI-CD` using this repository's `Jenkinsfile`. The pipeline expects DeployFlow's own scripts in the workspace and checks out the target application separately under `app/`.
+2. Use a Windows agent with Git, Node.js, npm, Docker and `kubectl` available to the Jenkins account. The pipeline uses `bat` and Windows paths. If agents vary, restrict the job to a compatible agent.
+3. Add a Docker Hub username and token to Jenkins under credential ID `dockerhub-credentials`. Set `DOCKER_USERNAME` in `Jenkinsfile` to a namespace the account can publish to.
+4. Give the agent a Kubernetes context with limited permissions for a test environment. Check `kubectl config current-context` before triggering a deployment.
+5. Configure the dashboard process with `JENKINS_USER` and `JENKINS_API_TOKEN`, then restart it. For Docker, pass those environment variables into the container as well.
+6. Confirm the dashboard can reach Jenkins. `server.js` currently uses `http://host.docker.internal:8080`. If the hostname does not resolve from your runtime, change `JENKINS_URL` in `server.js` to a reachable address. It is not currently an environment variable.
 
-Check your application configuration for the actual port.
+Start with a trusted sample repository and a non-production cluster. Check the Jenkins console for skipped tests, confirm the image was published, and verify the deployed service responds.
 
-## 🐳 Docker Setup
+## API reference
 
-Build the Docker image:
+| Method | Route | Purpose |
+| --- | --- | --- |
+| POST | `/api/auth/signup`, `/api/auth/login` | Register or sign in |
+| GET | `/api/health` | Check the dashboard server |
+| GET | `/api/build/status`, `/api/build/history` | Inspect Jenkins builds |
+| GET | `/api/deployment/status` | Read deployment status |
+| GET, POST | `/api/applications` | List or register applications |
+| GET | `/api/applications/:appId/history`, `/api/applications/:appId/logs` | Review a specific application's history or logs |
+| POST | `/api/applications/:appId/deploy`, `/api/applications/:appId/rollback` | Request deployment or rollback |
 
-```bash
-docker build -t deployflow:latest .
-```
+## Tests
 
-Run the container:
+Run `npm test` from the DeployFlow repository to launch Jest. This is separate from the pipeline's tests for a target application. Check the test count as well as the exit status: a green pipeline can include skipped tests.
 
-```bash
-docker run -d -p 3000:3000 --name deployflow-app deployflow:latest
-```
+## Security and limitations
 
-Check running containers:
-
-```bash
-docker ps
-```
-
-## ☸️ Kubernetes Deployment
-
-Apply the Kubernetes deployment configuration:
-
-```bash
-kubectl apply -f deployflow-deployment.yaml
-```
-
-Apply the service configuration:
-
-```bash
-kubectl apply -f deployflow-service.yaml
-```
-
-Check deployment status:
-
-```bash
-kubectl get deployments
-kubectl get pods
-kubectl get services
-```
-
-*Use the actual manifest filenames available in your repository.*
-
-## 🔐 Environment Variables and Security
-
-Store sensitive configuration and credentials securely.
-
-- Keep API keys, passwords, and access tokens in environment variables or a secure credentials manager.
-- Store Jenkins credentials using Jenkins Credentials.
-- Never commit `.env` files, personal access tokens, or private keys.
-- Use `.env.example` to document required environment variables without exposing their values.
-
-## 🎯 Project Objectives
-
-- Automate application build and deployment workflows.
-- Reduce manual intervention in software delivery.
-- Improve deployment consistency through Docker containers.
-- Simplify application orchestration using Kubernetes.
-- Demonstrate practical implementation of DevOps and CI/CD concepts.
-
-## 🔮 Future Enhancements
-
-- Real-time pipeline monitoring and notifications.
-- Automated rollback after failed deployments.
-- Integration with cloud platforms such as AWS.
-- Advanced deployment analytics and reporting.
-- Role-based access control and improved monitoring.
-
-## 👨‍💻 Author
-
-**Deepak Singh**
-
-- GitHub: [DEEP171819](https://github.com/DEEP171819)
-- Project Repository: [DeployFlow](https://github.com/DEEP171819/DeployFlow)
-
----
-
-⭐ If you find this project useful, consider giving the repository a star.
+- Run only trusted repositories on an isolated agent. A build can execute repository-controlled scripts with the agent's permissions.
+- The pipeline accepts `ENV_VARS` and `SECRETS` as text parameters. Do not place real secrets in these fields. Use credential references and a secret manager before handling sensitive workloads.
+- Keep Jenkins tokens and JWT signing keys out of Git, screenshots and logs. Use HTTPS for Jenkins traffic outside a trusted local setup.
+- The Jenkins address, job name and Docker Hub namespace are specific to the original setup. Review them before deploying elsewhere.
